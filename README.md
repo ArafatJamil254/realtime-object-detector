@@ -49,6 +49,56 @@ The weights file (`model/yolov8n.pt`, about 6 MB) is not in this repo.
 It downloads itself from Ultralytics the first time the model loads.
 Delete it and it just downloads again.
 
+## Step 4 — my own model: pothole detection
+
+The pretrained model knows 80 things, but it has no pothole class,
+so it cannot find potholes at all. For this step I trained one that
+can — on a real pothole dataset, for a real Dhaka-roads problem.
+
+**Dataset:** "Pothole Detection Dataset" (Chitale et al., IVCNZ 2020)
+— 1,243 road photos with 4,076 labelled potholes, single class.
+Split 80/20 with `scripts/split_pothole.py` (seed 42): 995 train,
+248 validation. The dataset itself is not in git; the script and
+`model/train_pothole.py` show how to reproduce it.
+
+**Training:** fine-tuned from the COCO-pretrained YOLOv8n, 30 epochs,
+640px, batch 16, on a Colab T4 GPU (about 10 minutes — one epoch on
+my laptop CPU took almost 10 minutes, so 30 epochs would have been
+about 5 hours). Notebook: `notebooks/pothole_train.ipynb`. The
+trained weights are `model/pothole.pt` (6.5 MB, committed so the app
+can use them).
+
+**Results on the 248 held-out validation photos (686 potholes):**
+
+| Model | Precision | Recall | mAP50 | mAP50-95 |
+| --- | --- | --- | --- | --- |
+| My pothole model | 0.704 | 0.609 | 0.689 | 0.363 |
+| Pretrained YOLOv8n | 0.016 | 0.087 | 0.002 | — |
+
+So the pretrained model scores basically zero on potholes, and mine
+finds about 6 in 10 (recall 0.609) with about 7 in 10 of its boxes
+right (precision 0.704). Decent for 30 epochs, not great — small and
+far-away potholes are the ones it misses most.
+
+**Real photos it never saw** (ordinary web photos, sources in
+`data/web_pothole/SOURCES.md`): it found the pothole in all 3 — a big
+pothole at 0.62, a New Orleans pothole at 0.73, and 3 boxes on a
+waterlogged lane at 0.27–0.37. The boxes land on real damage, but the
+confidence is modest, and on a messy wet road it also boxes wet
+patches. Honest summary: it works, but it is not reliable enough to
+trust blindly yet.
+
+**What I learned:**
+- Fine-tuning is mostly the same code as running the model — the
+  difference is the dataset, the labels, and the training loop.
+- A pretrained model is only as good as its classes. No pothole class
+  means no potholes, no matter how good the model is otherwise.
+- mAP50 is the number to quote for detection, not accuracy — it
+  counts both finding the potholes and putting the boxes in the right
+  place.
+- CPU training is slow enough to change the plan: one timed epoch
+  (9m42s) told me to use a GPU instead of guessing.
+
 ## How to run
 
 ```bash
@@ -94,6 +144,6 @@ also saves annotated copies under `data/sample/annotated/`.
 
 - [x] Live webcam detection in the browser
 - [x] Let the user pick the confidence threshold on the page (on the live page for now)
-- [ ] Train my own YOLO model on a small custom dataset
+- [x] Train my own YOLO model on a small custom dataset (pothole detector, mAP50 0.689)
 - [ ] Live demo (Streamlit or a hosted Flask app)
 - [x] Add screenshots to this README

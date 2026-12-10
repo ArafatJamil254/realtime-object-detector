@@ -4,6 +4,7 @@ __pycache__/
 venv/
 model/yolov8n.pt
 static/uploads/
-data/sample/
+data/
+runs/
 *.log
 .DS_Store
