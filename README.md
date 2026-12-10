@@ -17,6 +17,24 @@ so you can decide how sure the model has to be before it draws a box.
 The first frame takes around 15 seconds because that is when the
 model loads; after that it is about a second per frame.
 
+## Screenshots
+
+The home page — upload a photo, get the boxes back:
+
+![Home page](docs/screenshots/home.png)
+
+A dog photo, detected at 95%:
+
+![Detection result](docs/screenshots/result.png)
+
+The live page, before the camera starts:
+
+![Live detection page](docs/screenshots/live.png)
+
+The screenshots are real captures from a headless browser, made with
+`scripts/screenshots.py` (needs `playwright` in `.venv`, dev-only —
+it is not part of the app).
+
 ## The model
 
 I am using YOLOv8n (the nano version of YOLOv8) from the ultralytics
@@ -78,4 +96,4 @@ also saves annotated copies under `data/sample/annotated/`.
 - [x] Let the user pick the confidence threshold on the page (on the live page for now)
 - [ ] Train my own YOLO model on a small custom dataset
 - [ ] Live demo (Streamlit or a hosted Flask app)
-- [ ] Add screenshots to this README
+- [x] Add screenshots to this README
