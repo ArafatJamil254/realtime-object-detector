@@ -4,16 +4,19 @@ Run with: python app/main.py
 Then open http://127.0.0.1:5000 and upload a photo.
 """
 
+import base64
+import io
 import os
 import secrets
 import sys
+import time
 from pathlib import Path
 
 # running as `python app/main.py` does not put the project root on the
 # path, so add it here to import the model package
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from flask import Flask, render_template, request
+from flask import Flask, jsonify, render_template, request
 from PIL import Image
 
 from model.detect import WEIGHTS, annotate_image, detect_image
@@ -30,6 +33,57 @@ app = Flask(__name__,
 @app.route("/")
 def home():
     return render_template("index.html")
+
+
+@app.route("/live")
+def live():
+    return render_template("live.html")
+
+
+@app.route("/detect_frame", methods=["POST"])
+def detect_frame():
+    """One webcam frame in, detections plus an annotated frame out.
+
+    The page sends JSON: {"image": "data:image/jpeg;base64,...",
+    "conf": 0.25}. The answer is JSON with the detections, the
+    annotated frame as base64 JPEG, and how long detection took.
+    Frames are shrunk to 640 px wide first — the model is just as
+    accurate on a small frame and much faster.
+    """
+    data = request.get_json(silent=True) or {}
+    if "image" not in data:
+        return jsonify({"error": "No image in the request."}), 400
+
+    try:
+        raw = data["image"].split(",", 1)[1]
+        image = Image.open(io.BytesIO(base64.b64decode(raw))).convert("RGB")
+    except Exception:
+        return jsonify({"error": "That did not look like an image."}), 400
+
+    try:
+        conf = float(data.get("conf", 0.25))
+    except (TypeError, ValueError):
+        conf = 0.25
+    conf = min(0.9, max(0.1, conf))
+
+    image.thumbnail((640, 640))
+    started = time.time()
+    try:
+        detections = detect_image(image, conf=conf)
+    except Exception as e:
+        return jsonify({"error": f"Detection failed ({e})."}), 500
+    took_ms = int((time.time() - started) * 1000)
+
+    annotated = annotate_image(image, detections)
+    buf = io.BytesIO()
+    annotated.save(buf, format="JPEG", quality=80)
+    encoded = base64.b64encode(buf.getvalue()).decode("ascii")
+
+    return jsonify({
+        "detections": detections,
+        "image": encoded,
+        "took_ms": took_ms,
+    })
 
 
 @app.route("/detect", methods=["GET", "POST"])

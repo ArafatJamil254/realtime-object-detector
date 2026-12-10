@@ -1,0 +1,50 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Live Detection — Real-Time Object Detector</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<main>
+  <h1>Live Detection</h1>
+
+  <p>Point your webcam at something and the model draws boxes around
+  what it sees, about once a second. Your camera never leaves your
+  browser except for the frames it sends to this app to check.</p>
+
+  <p>
+    <button id="startBtn" type="button">Start camera</button>
+    <button id="stopBtn" type="button" disabled>Stop</button>
+    <a href="/">Back to photo upload</a>
+  </p>
+
+  <p>
+    <label for="conf">Confidence: <span id="confValue">0.25</span></label>
+    <input id="conf" type="range" min="0.1" max="0.9" step="0.05"
+           value="0.25">
+    <span class="note">Higher means fewer, surer boxes. Lower means
+    more boxes, but also more wrong ones.</span>
+  </p>
+
+  <video id="video" width="640" height="480" autoplay muted playsinline
+         style="display: none;"></video>
+  <canvas id="canvas" width="640" height="480"
+          style="display: none;"></canvas>
+
+  <p id="status" class="note">Camera is off. Press "Start camera" and
+  allow access when your browser asks.</p>
+
+  <img id="result" class="annotated" alt="" style="display: none;">
+
+  <h2 id="foundHeading" style="display: none;">What it sees right now</h2>
+  <ul id="found"></ul>
+
+  <p class="note">Honest limits: this is about one frame a second on a
+  normal laptop CPU, not smooth video. Boxes can flicker between
+  frames, and it struggles in bad light. It works best with one or two
+  clear objects in front of the camera.</p>
+</main>
+<script src="{{ url_for('static', filename='live.js') }}"></script>
+</body>
+</html>

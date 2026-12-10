@@ -63,3 +63,24 @@ button {
 ul {
   padding-left: 20px;
 }
+
+video {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid #ddd;
+  display: block;
+  margin: 12px 0;
+}
+
+input[type="range"] {
+  vertical-align: middle;
+}
+
+button:disabled {
+  background: #9aa7b1;
+  cursor: default;
+}
+
+a {
+  color: #33566e;
+}

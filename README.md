@@ -9,6 +9,14 @@ and a confidence score.
 a second per photo on a normal laptop CPU. This step only does
 uploaded photos — live webcam detection is a later step.
 
+Step 2 adds the live version: a `/live` page that uses your webcam.
+The browser grabs a frame, sends it to a new `/detect_frame`
+endpoint, and shows the annotated frame it gets back — about one
+frame a second. There is also a confidence slider on the live page,
+so you can decide how sure the model has to be before it draws a box.
+The first frame takes around 15 seconds because that is when the
+model loads; after that it is about a second per frame.
+
 ## The model
 
 I am using YOLOv8n (the nano version of YOLOv8) from the ultralytics
@@ -56,11 +64,18 @@ also saves annotated copies under `data/sample/annotated/`.
   boxes, but also more wrong ones.
 - Drawing the boxes myself with PIL was simpler than I expected —
   the hard part is the detection, not the drawing.
+- The webcam belongs to the browser, not the server. The page uses
+  `getUserMedia` to open the camera, draws a frame to a canvas, and
+  sends that one frame to the server as JPEG. The server never sees
+  the camera itself, which is why this works on any computer.
+- Sending frames too fast just queues them up, so the page waits
+  for each answer before sending the next frame. That is the whole
+  trick behind the "about one frame a second" speed.
 
 ## TODO
 
-- [ ] Live webcam detection in the browser
-- [ ] Let the user pick the confidence threshold on the page
+- [x] Live webcam detection in the browser
+- [x] Let the user pick the confidence threshold on the page (on the live page for now)
 - [ ] Train my own YOLO model on a small custom dataset
 - [ ] Live demo (Streamlit or a hosted Flask app)
 - [ ] Add screenshots to this README
