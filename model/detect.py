@@ -1,15 +1,17 @@
-"""YOLOv8 object detection. Pretrained yolov8n on COCO, 80 classes.
+"""YOLOv8 object detection. Two models:
 
-The weights file is small (about 6 MB). The first time the model is
-loaded it downloads from Ultralytics and saves it under model/. If
-you delete it, it just downloads again.
-
-This is a pretrained model, not one I trained — this step is about
-wiring detection into a web app. Training my own detector on my own
-data is a later step.
+- "general": pretrained yolov8n on COCO, 80 everyday classes. The
+  weights file is small (about 6 MB). The first time it loads it
+  downloads from Ultralytics and saves it under model/. If you
+  delete it, it just downloads again.
+- "pothole": my own model, fine-tuned from yolov8n on 1,243 pothole
+  photos (see "Step 4" in the README). Weights are model/pothole.pt,
+  committed in this repo. mAP50 0.689 on held-out photos, while the
+  general model scores 0.002 — it has no pothole class.
 
 Run a quick check from the project root:
     python -m model.detect data/sample/dog.jpg
+    python -m model.detect data/web_pothole/big.jpg --model pothole
 """
 
 import sys
@@ -20,29 +22,41 @@ from PIL import Image, ImageDraw, ImageFont
 BASE = Path(__file__).resolve().parent.parent
 WEIGHTS = BASE / "model" / "yolov8n.pt"
 
+# name -> (weights file, label shown on the site)
+MODELS = {
+    "general": (BASE / "model" / "yolov8n.pt",
+                "General — 80 everyday things"),
+    "pothole": (BASE / "model" / "pothole.pt",
+                "Pothole detector — trained by me"),
+}
+
 # only keep boxes the model is at least this sure about
 CONF = 0.25
 
-_model = None
+_models = {}
 
 
-def load_model():
-    """Load YOLOv8n once, then reuse it for every image."""
-    global _model
-    if _model is None:
+def load_model(name="general"):
+    """Load a model once, then reuse it for every image.
+
+    Unknown names fall back to the general model.
+    """
+    if name not in MODELS:
+        name = "general"
+    if name not in _models:
         from ultralytics import YOLO
-        _model = YOLO(str(WEIGHTS))
-    return _model
+        _models[name] = YOLO(str(MODELS[name][0]))
+    return _models[name]
 
 
-def detect_image(image, conf=CONF):
+def detect_image(image, conf=CONF, model_name="general"):
     """Run detection on a PIL image (or a path to one).
 
     Returns a list of dicts, one per box:
     {"label": str, "confidence": float, "box": [x1, y1, x2, y2]}
     Boxes are in pixels, in the original image's size.
     """
-    model = load_model()
+    model = load_model(model_name)
     results = model.predict(image, conf=conf, verbose=False)
     detections = []
     for result in results:
@@ -83,9 +97,12 @@ def main():
     save_to = None
     if "--save" in sys.argv:
         save_to = Path(sys.argv[sys.argv.index("--save") + 1])
+    model_name = "general"
+    if "--model" in sys.argv:
+        model_name = sys.argv[sys.argv.index("--model") + 1]
 
     image = Image.open(path).convert("RGB")
-    detections = detect_image(image)
+    detections = detect_image(image, model_name=model_name)
     if not detections:
         print(f"{path}: nothing found")
     for d in detections:

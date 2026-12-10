@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from flask import Flask, jsonify, render_template, request
 from PIL import Image
 
-from model.detect import WEIGHTS, annotate_image, detect_image
+from model.detect import MODELS, annotate_image, detect_image
 
 BASE = Path(__file__).resolve().parent.parent
 UPLOAD_FOLDER = BASE / "static" / "uploads"
@@ -108,13 +108,20 @@ def detect():
         return render_template("index.html",
                                error="That file does not look like an image.")
 
+    # which model: "general" or "pothole". Anything else falls back
+    # to the general model.
+    model_name = request.form.get("model", "general")
+    if model_name not in MODELS:
+        model_name = "general"
+    weights_name = MODELS[model_name][0].name
+
     try:
-        detections = detect_image(image)
+        detections = detect_image(image, model_name=model_name)
     except Exception as e:
         return render_template(
             "index.html",
             error=f"Detection failed ({e}). The model file "
-                  f"({WEIGHTS.name}) downloads on first use, so check "
+                  f"({weights_name}) downloads on first use, so check "
                   "your connection and try again.")
 
     annotated = annotate_image(image, detections)
@@ -124,7 +131,8 @@ def detect():
 
     return render_template("result.html",
                            image_file=saved_name,
-                           detections=detections)
+                           detections=detections,
+                           model_label=MODELS[model_name][1])
 
 
 if __name__ == "__main__":

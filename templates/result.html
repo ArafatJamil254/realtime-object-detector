@@ -9,6 +9,8 @@
 <main>
   <h1>Detected objects</h1>
 
+  <p class="note">Model used: {{ model_label }}</p>
+
   <img class="annotated" src="{{ url_for('static', filename='uploads/' + image_file) }}" alt="Photo with detection boxes">
 
   {% if detections %}

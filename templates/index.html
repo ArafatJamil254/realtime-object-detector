@@ -12,15 +12,23 @@
   <p>Upload a photo and the model draws a box around every object it
   finds, with a label and a confidence score.</p>
 
-  <p class="note">The model is YOLOv8n, pretrained on the COCO dataset,
-  so it knows 80 everyday things — people, cars, dogs, chairs, bottles
-  and so on. It is fast enough to run on a normal laptop CPU.</p>
+  <p class="note">Two models to pick from. The general one is YOLOv8n,
+  pretrained on the COCO dataset, so it knows 80 everyday things —
+  people, cars, dogs, chairs, bottles and so on. The pothole one is
+  my own trained model (Step 4) — it only knows potholes, but it
+  actually finds them. Both run on a normal laptop CPU.</p>
 
   {% if error %}
   <p class="error">{{ error }}</p>
   {% endif %}
 
   <form action="/detect" method="post" enctype="multipart/form-data">
+    <p>
+      <label><input type="radio" name="model" value="general" checked>
+      General — 80 everyday things</label><br>
+      <label><input type="radio" name="model" value="pothole">
+      Pothole detector — trained by me</label>
+    </p>
     <input type="file" name="photo" accept=".jpg,.jpeg,.png">
     <button type="submit">Detect objects</button>
   </form>

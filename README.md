@@ -99,6 +99,21 @@ trust blindly yet.
 - CPU training is slow enough to change the plan: one timed epoch
   (9m42s) told me to use a GPU instead of guessing.
 
+## Step 5 — the pothole model in the app
+
+The upload page now has a choice: the general model (80 everyday
+things) or my pothole detector. `model/detect.py` keeps both models
+loaded in a small dict, and `/detect` reads the radio button, falling
+back to the general model for any value it does not know. The result
+page says which model was used.
+
+The live webcam page still uses the general model only — wiring the
+switcher into `/live` is a small job for later.
+
+Checked with real uploads: dog photo + general model → dog 95%;
+pothole photo + pothole model → pothole 62%; the same pothole photo
++ general model → nothing found, which is the whole point of Step 4.
+
 ## How to run
 
 ```bash
@@ -145,5 +160,6 @@ also saves annotated copies under `data/sample/annotated/`.
 - [x] Live webcam detection in the browser
 - [x] Let the user pick the confidence threshold on the page (on the live page for now)
 - [x] Train my own YOLO model on a small custom dataset (pothole detector, mAP50 0.689)
+- [x] Use my own model in the app — model switcher on the upload page
 - [ ] Live demo (Streamlit or a hosted Flask app)
 - [x] Add screenshots to this README
