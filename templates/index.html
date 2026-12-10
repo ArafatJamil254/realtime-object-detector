@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Real-Time Object Detector</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<main>
+  <h1>Real-Time Object Detector</h1>
+
+  <p>Upload a photo and the model draws a box around every object it
+  finds, with a label and a confidence score.</p>
+
+  <p class="note">The model is YOLOv8n, pretrained on the COCO dataset,
+  so it knows 80 everyday things — people, cars, dogs, chairs, bottles
+  and so on. It is fast enough to run on a normal laptop CPU.</p>
+
+  {% if error %}
+  <p class="error">{{ error }}</p>
+  {% endif %}
+
+  <form action="/detect" method="post" enctype="multipart/form-data">
+    <input type="file" name="photo" accept=".jpg,.jpeg,.png">
+    <button type="submit">Detect objects</button>
+  </form>
+
+  <p class="note">JPG or PNG only. The photo is only used for this one
+  detection, nothing is stored for long.</p>
+</main>
+</body>
+</html>

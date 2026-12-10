@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+model/yolov8n.pt
+static/uploads/
+data/sample/
+*.log
+.DS_Store

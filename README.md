@@ -1,0 +1,66 @@
+# Real-Time Object Detector
+
+I wanted a small app that can look at a photo and point out what is
+in it — people, cars, dogs, chairs, that sort of thing. Upload a
+photo, and it draws a box around every object it finds, with a label
+and a confidence score.
+
+"Real-time" here means the model is fast: YOLOv8n runs in well under
+a second per photo on a normal laptop CPU. This step only does
+uploaded photos — live webcam detection is a later step.
+
+## The model
+
+I am using YOLOv8n (the nano version of YOLOv8) from the ultralytics
+package, pretrained on the COCO dataset. It knows 80 everyday classes.
+
+To be clear: I did not train this model. It comes pretrained, and
+this step is about wiring it into a web app — loading it, running
+detection on an uploaded photo, drawing the boxes, and showing the
+results. Training my own detector on my own data is a later step.
+
+The weights file (`model/yolov8n.pt`, about 6 MB) is not in this repo.
+It downloads itself from Ultralytics the first time the model loads.
+Delete it and it just downloads again.
+
+## How to run
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+# quick check: run detection on the sample photos
+python scripts/check.py
+
+# start the web app
+python app/main.py
+```
+
+Then open http://127.0.0.1:5000 in your browser, upload a photo,
+and you get the photo back with boxes drawn on it, plus a list of
+everything it found.
+
+The sample photos in `data/sample/` are ordinary web photos (a street
+scene, a dog, a cyclist) — not a dataset. They are only there to test
+that detection works, and they are not in git. `scripts/check.py`
+also saves annotated copies under `data/sample/annotated/`.
+
+## What I learned so far
+
+- YOLO is one model doing two jobs at once: it finds where things are
+  (the boxes) and what they are (the labels) in a single pass, which
+  is why it is fast.
+- A confidence threshold matters. At 0.25 the model keeps most real
+  objects and drops most of the guesses. Lower it and you get more
+  boxes, but also more wrong ones.
+- Drawing the boxes myself with PIL was simpler than I expected —
+  the hard part is the detection, not the drawing.
+
+## TODO
+
+- [ ] Live webcam detection in the browser
+- [ ] Let the user pick the confidence threshold on the page
+- [ ] Train my own YOLO model on a small custom dataset
+- [ ] Live demo (Streamlit or a hosted Flask app)
+- [ ] Add screenshots to this README

@@ -1,0 +1,65 @@
+/* plain and simple, one muted blue used sparingly */
+
+body {
+  font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  color: #222;
+  background: #fff;
+  margin: 0;
+  line-height: 1.6;
+}
+
+main {
+  max-width: 640px;
+  margin: 40px auto;
+  padding: 0 20px;
+}
+
+h1 {
+  font-size: 26px;
+  color: #33566e;
+  border-bottom: 2px solid #33566e;
+  padding-bottom: 8px;
+}
+
+h2 {
+  font-size: 19px;
+  margin-top: 28px;
+}
+
+.note {
+  color: #555;
+  font-size: 14px;
+  background: #f4f6f7;
+  border-left: 3px solid #33566e;
+  padding: 10px 14px;
+}
+
+form {
+  margin: 20px 0;
+}
+
+button {
+  background: #33566e;
+  color: #fff;
+  border: none;
+  padding: 8px 16px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.error {
+  color: #8a1f1f;
+  background: #fdf0f0;
+  border-left: 3px solid #8a1f1f;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+
+.annotated {
+  max-width: 100%;
+  border: 1px solid #ddd;
+}
+
+ul {
+  padding-left: 20px;
+}

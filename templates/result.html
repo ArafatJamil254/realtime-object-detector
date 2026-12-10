@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Detected objects</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<main>
+  <h1>Detected objects</h1>
+
+  <img class="annotated" src="{{ url_for('static', filename='uploads/' + image_file) }}" alt="Photo with detection boxes">
+
+  {% if detections %}
+  <h2>Found {{ detections|length }} object{{ 's' if detections|length != 1 }}</h2>
+  <ul>
+    {% for d in detections %}
+    <li>{{ d.label }} — {{ "%.0f"|format(d.confidence * 100) }}%</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="note">Nothing was found in this photo — at least nothing
+  the model knows, with enough confidence.</p>
+  {% endif %}
+
+  <p><a href="/">Try another photo</a></p>
+</main>
+</body>
+</html>
