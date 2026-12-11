@@ -8,6 +8,8 @@ Run it from the project root:
     streamlit run streamlit_app.py
 """
 
+import traceback
+
 import streamlit as st
 from PIL import Image
 
@@ -57,6 +59,8 @@ if st.button("Predict"):
                 detections = detect_image(
                     image, conf=conf, model_name=model_name)
             except Exception:
+                # keep the real error in the server log for debugging
+                traceback.print_exc()
                 detections = None
         if detections is None:
             st.write(
