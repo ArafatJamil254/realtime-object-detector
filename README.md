@@ -126,11 +126,12 @@ The page has the model choice (general or pothole), the confidence
 slider, a photo uploader, and a Predict button. The result is the
 annotated photo plus the list of what was found.
 
-Honest limits: the demo is upload-based. The live webcam page stays
-in the Flask app, because a hosted page cannot use your camera the
-same way. And the first prediction takes a while, because that is
-when the model loads (the general model's weights also download
-themselves, about 6 MB, the first time).
+Honest limits: the demo works on one photo at a time — upload, or
+take a snapshot with your camera. The continuous live webcam page
+stays in the Flask app, because a hosted page cannot use your
+camera the same way. And the first prediction takes a while,
+because that is when the model loads (the general model's weights
+also download themselves, about 6 MB, the first time).
 
 Run it locally with:
 

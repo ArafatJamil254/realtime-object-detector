@@ -1,7 +1,8 @@
 """Streamlit version of the object detector, for the live demo.
 
 Same detection code as the Flask app (model/detect.py) — this file
-only does the page. Upload a photo, pick a model, press Predict.
+only does the page. Upload a photo or take one with the camera,
+pick a model, press Predict.
 
 Run it from the project root:
     streamlit run streamlit_app.py
@@ -14,12 +15,12 @@ from model.detect import MODELS, annotate_image, detect_image
 
 st.title("Real-time Object Detector")
 st.write(
-    "Upload a photo and the model draws a box around everything it "
-    "finds, with a label and a confidence score. There are two "
-    "models: the general one knows 80 everyday things (people, cars, "
-    "dogs...), and the pothole detector is one I trained myself — "
-    "the general model has no pothole class, so it cannot find "
-    "potholes at all."
+    "Upload a photo (or take one with your camera) and the model "
+    "draws a box around everything it finds, with a label and a "
+    "confidence score. There are two models: the general one knows "
+    "80 everyday things (people, cars, dogs...), and the pothole "
+    "detector is one I trained myself — the general model has no "
+    "pothole class, so it cannot find potholes at all."
 )
 
 # radio shows the friendly labels from MODELS; map back to the name
@@ -32,7 +33,14 @@ conf = st.slider(
     min_value=0.1, max_value=0.9, value=0.25, step=0.05,
 )
 
-uploaded = st.file_uploader("Photo", type=["jpg", "jpeg", "png"])
+source = st.radio(
+    "Photo from", ["Upload a photo", "Take a photo with camera"],
+    horizontal=True,
+)
+if source == "Take a photo with camera":
+    uploaded = st.camera_input("Camera")
+else:
+    uploaded = st.file_uploader("Photo", type=["jpg", "jpeg", "png"])
 
 if st.button("Predict"):
     if uploaded is None:
@@ -68,9 +76,10 @@ if st.button("Predict"):
                 st.write(f"- {d['label']} — {d['confidence']:.0%}")
 
 st.write(
-    "Honest note: this demo is upload-based. The live webcam version "
-    "runs in the Flask app on my own computer (python app/main.py, "
-    "then the /live page) — a hosted demo cannot use your camera "
-    "the same way. The first prediction can also take a while, "
-    "because that is when the model loads."
+    "Honest note: the camera option takes one photo at a time, it "
+    "is not live video. The continuous live webcam version runs in "
+    "the Flask app on my own computer (python app/main.py, then the "
+    "/live page) — a hosted demo cannot use your camera the same "
+    "way. The first prediction can also take a while, because that "
+    "is when the model loads."
 )
