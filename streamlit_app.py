@@ -60,10 +60,8 @@ if st.button("Predict"):
                 detections = None
         if detections is None:
             st.write(
-                "Something went wrong loading the model. The general "
-                "model downloads its weights (about 6 MB) the first "
-                "time it runs, so it needs an internet connection "
-                "once — try again in a moment."
+                "Something went wrong loading the model. "
+                "Try again in a moment."
             )
         elif not detections:
             st.image(image)

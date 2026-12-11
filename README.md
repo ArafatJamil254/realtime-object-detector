@@ -130,8 +130,8 @@ Honest limits: the demo works on one photo at a time — upload, or
 take a snapshot with your camera. The continuous live webcam page
 stays in the Flask app, because a hosted page cannot use your
 camera the same way. And the first prediction takes a while,
-because that is when the model loads (the general model's weights
-also download themselves, about 6 MB, the first time).
+because that is when the model loads. Both model files are in the
+repo, so the demo does not need to download anything.
 
 Run it locally with:
 
