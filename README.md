@@ -140,9 +140,9 @@ streamlit run streamlit_app.py
 
 Checked before committing: the page loads, dog photo + general
 model → dog 95%, pothole photo + pothole model → pothole 62%, and
-the Flask app still runs as before. Putting it online is next —
-that needs my Streamlit Cloud sign-in, so the demo link goes here
-once it is deployed.
+the Flask app still runs as before. It is now deployed on Streamlit
+Community Cloud, so anyone can try it here:
+https://realtime-object-detector-arafat.streamlit.app/
 
 ## How to run
 
@@ -195,5 +195,5 @@ also saves annotated copies under `data/sample/annotated/`.
 - [x] Let the user pick the confidence threshold on the page (on the live page for now)
 - [x] Train my own YOLO model on a small custom dataset (pothole detector, mAP50 0.689)
 - [x] Use my own model in the app — model switcher on the upload page
-- [ ] Live demo online — Streamlit app built (Step 6), deployment pending my Streamlit Cloud sign-in
+- [x] Live demo online — https://realtime-object-detector-arafat.streamlit.app/
 - [x] Add screenshots to this README
