@@ -114,6 +114,36 @@ Checked with real uploads: dog photo + general model → dog 95%;
 pothole photo + pothole model → pothole 62%; the same pothole photo
 + general model → nothing found, which is the whole point of Step 4.
 
+## Step 6 — Streamlit demo version
+
+The Flask app runs on my computer, which is fine for me and useless
+for anyone else. So this step adds `streamlit_app.py`: the same
+detector as a Streamlit page, ready to put online as a live demo
+(the way I did with my Mango Leaf classifier).
+
+It reuses `model/detect.py` as it is — no detection code is copied.
+The page has the model choice (general or pothole), the confidence
+slider, a photo uploader, and a Predict button. The result is the
+annotated photo plus the list of what was found.
+
+Honest limits: the demo is upload-based. The live webcam page stays
+in the Flask app, because a hosted page cannot use your camera the
+same way. And the first prediction takes a while, because that is
+when the model loads (the general model's weights also download
+themselves, about 6 MB, the first time).
+
+Run it locally with:
+
+```bash
+streamlit run streamlit_app.py
+```
+
+Checked before committing: the page loads, dog photo + general
+model → dog 95%, pothole photo + pothole model → pothole 62%, and
+the Flask app still runs as before. Putting it online is next —
+that needs my Streamlit Cloud sign-in, so the demo link goes here
+once it is deployed.
+
 ## How to run
 
 ```bash
@@ -154,6 +184,10 @@ also saves annotated copies under `data/sample/annotated/`.
 - Sending frames too fast just queues them up, so the page waits
   for each answer before sending the next frame. That is the whole
   trick behind the "about one frame a second" speed.
+- Keeping the detection code in one file (`model/detect.py`) paid
+  off: the Streamlit demo is only a page, and it calls the same
+  functions the Flask app calls. No copy of the logic to keep in
+  sync.
 
 ## TODO
 
@@ -161,5 +195,5 @@ also saves annotated copies under `data/sample/annotated/`.
 - [x] Let the user pick the confidence threshold on the page (on the live page for now)
 - [x] Train my own YOLO model on a small custom dataset (pothole detector, mAP50 0.689)
 - [x] Use my own model in the app — model switcher on the upload page
-- [ ] Live demo (Streamlit or a hosted Flask app)
+- [ ] Live demo online — Streamlit app built (Step 6), deployment pending my Streamlit Cloud sign-in
 - [x] Add screenshots to this README
