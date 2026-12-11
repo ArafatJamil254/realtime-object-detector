@@ -145,6 +145,38 @@ the Flask app still runs as before. It is now deployed on Streamlit
 Community Cloud, so anyone can try it here:
 https://realtime-object-detector-arafat.streamlit.app/
 
+## Step 7 — nicer demo page
+
+The demo worked but looked very plain, so this step redesigns the
+Streamlit page: a solid colour header with the main facts as small
+badges, white cards for the controls and the result, segmented
+buttons for the model and photo source, and confidence bars next to
+each detection instead of a plain list.
+
+It is also more dynamic now. There is no Predict button anymore —
+upload a photo, take a camera snapshot, or tap one of the sample
+photos (dog, street, pothole) and the result appears on its own.
+The confidence slider filters the boxes live: the model runs once
+per photo at a low threshold (0.10), and dragging the slider only
+decides which boxes to show, so it does not re-run the model. On
+the street sample that is 12 objects at 0.25 and 6 at 0.60.
+
+The sample photos live in `samples/` (shrunk copies, so the repo
+stays small). The dog and street ones are ordinary web photos; the
+pothole one is "A large pothole on a country road" from Wikimedia
+Commons, public domain — the same photo I tested the pothole model
+on in Step 4.
+
+Honest limits: it is still Streamlit underneath, so the upload box
+and slider keep Streamlit's own look, and on a phone the sample
+buttons stack full-width instead of sitting in a row. The camera
+is still one snapshot at a time, not live video.
+
+Checked before committing: page loads, street sample → 12 objects
+at 0.25 and 6 at 0.60 with no model re-run, pothole sample picks
+the pothole model by itself → pothole 76%, dog sample → dog 95%,
+and the Flask app still runs as before.
+
 ## How to run
 
 ```bash
@@ -189,6 +221,10 @@ also saves annotated copies under `data/sample/annotated/`.
   off: the Streamlit demo is only a page, and it calls the same
   functions the Flask app calls. No copy of the logic to keep in
   sync.
+- For a live slider, run the model once at a low threshold and
+  filter the results in plain Python. Re-running the model on every
+  slider move would be slow and pointless — the boxes do not change,
+  only which ones you show.
 
 ## TODO
 
