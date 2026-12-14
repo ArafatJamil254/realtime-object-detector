@@ -163,8 +163,16 @@ with st.container(border=True):
 
     source = st.radio(
         "Photo from", ["Upload a photo", "Take a photo with camera"],
-        horizontal=True,
+        horizontal=True, key="photo_source",
     )
+    # switching source clears the old photo so a stale result
+    # from the previous source never stays on screen
+    if st.session_state.get("last_source") != source:
+        if "last_source" in st.session_state:
+            for k in ("img_bytes", "img_key", "detections", "det_key",
+                      "det_error", "last_upload_key", "image"):
+                st.session_state.pop(k, None)
+        st.session_state.last_source = source
     if source == "Take a photo with camera":
         uploaded = st.camera_input("Camera")
     else:
