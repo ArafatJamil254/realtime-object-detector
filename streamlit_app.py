@@ -1,14 +1,7 @@
-"""Streamlit version of the object detector, for the live demo.
+"""Streamlit demo for the object detector (v3).
 
-Same detection code as the Flask app (model/detect.py) — this file
-only does the page. Upload a photo, take one with the camera, or try
-a sample photo; the result appears on its own, no button to press.
-The confidence slider filters the boxes live: the model runs once
-per photo (at a low threshold) and the slider only decides which
-boxes to show, so dragging it does not re-run the model.
-
-Run it from the project root:
-    streamlit run streamlit_app.py
+Run from the project root: streamlit run streamlit_app.py
+The Flask app, model weights and shared detection code stay unchanged.
 """
 
 import base64
@@ -16,266 +9,393 @@ import hashlib
 import io
 import traceback
 from pathlib import Path
+from threading import Lock
 
 import streamlit as st
-from PIL import Image
+from PIL import Image, ImageOps
 
 from model.detect import MODELS, annotate_image, detect_image, load_model
 
 BASE = Path(__file__).resolve().parent
-ACCENT = "#33566e"
+INFERENCE_FLOOR = 0.10
+DEFAULT_CONFIDENCE = 0.25
 
-# short labels so the segmented control fits on a phone
 DISPLAY_LABELS = {
-    "general": "General — 80 things",
-    "pothole": "Pothole detector — trained by me",
+    "general": "General (COCO)",
+    "pothole": "Pothole detector",
 }
 LABEL_TO_NAME = {label: name for name, label in DISPLAY_LABELS.items()}
-
-# sample photos in samples/ so visitors can try the demo without
-# having a photo ready; each sample also picks its model
+MODEL_NOTES = {
+    "general": "YOLOv8n pretrained on COCO: 80 everyday object classes. "
+               "It has no pothole class and cannot identify every possible object.",
+    "pothole": "YOLOv8n fine-tuned to detect potholes only. "
+               "It is not a general object detector or a road-safety system.",
+}
+UPLOAD = "Upload a photo"
+CAMERA = "Camera snapshot"
+SAMPLE = "Sample photo"
 SAMPLES = [
-    ("Try: dog photo", "dog.jpg", "general"),
-    ("Try: street photo", "street.jpg", "general"),
-    ("Try: pothole photo", "pothole.jpg", "pothole"),
+    ("Dog photo", "dog.jpg", "general"),
+    ("Street photo", "street.jpg", "general"),
+    ("Pothole photo", "pothole.jpg", "pothole"),
 ]
+SAMPLE_MODELS = {filename: model for _, filename, model in SAMPLES}
 
 CSS = """
 <style>
+.stApp { background: #f3f4f5; }
+[data-testid="stHeader"] { background: #f3f4f5; }
 .block-container, [data-testid="stMainBlockContainer"] {
-    max-width: 720px; padding-top: 0; padding-bottom: 2rem;
+    max-width: 1060px;
+    padding: 2.1rem 2rem 2.5rem;
 }
-[data-testid="stHeader"] { background: transparent; }
-.app-header {
-    background: #33566e; color: #fff;
-    width: 100vw; margin-left: calc(50% - 50vw);
-    padding: 30px 20px 24px; margin-bottom: 22px;
+[data-testid="stAppViewContainer"] { color: #252a30; }
+[data-testid="stMarkdownContainer"] h1,
+[data-testid="stMarkdownContainer"] h2,
+[data-testid="stMarkdownContainer"] h3,
+[data-testid="stMarkdownContainer"] p,
+[data-testid="stWidgetLabel"] p,
+[data-testid="stRadio"] label { color: #252a30; }
+[data-testid="stCaptionContainer"] p { color: #59636d; }
+[data-testid="stMarkdownContainer"] h1 {
+    font-size: 1.85rem; font-weight: 650; letter-spacing: -0.025em;
+    padding-bottom: 0.1rem;
 }
-.app-header .inner { max-width: 720px; margin: 0 auto; padding: 0 4px; }
-.app-header h1 { font-size: 26px; font-weight: 650; margin: 0; color: #fff; }
-.app-header p { margin: 6px 0 0; font-size: 15px; color: #d7e2ea; max-width: 560px; }
-.badges { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; }
-.badge {
-    font-size: 12.5px; background: rgba(255,255,255,.14);
-    border: 1px solid rgba(255,255,255,.35); color: #fff;
-    padding: 3px 10px; border-radius: 999px;
+[data-testid="stMarkdownContainer"] h2 {
+    font-size: 1.15rem; font-weight: 600;
 }
-[data-testid="stVerticalBlockBorderWrapper"] {
-    background: #fff; border-radius: 10px;
+[data-testid="stFileUploaderDropzone"] {
+    background: #ffffff; border: 1px solid #d6dbe0; border-radius: 6px;
 }
-/* radio choices as a segmented control */
-[data-testid="stRadioGroup"] {
-    display: flex !important; flex-direction: row !important;
-    background: #edf1f4; border-radius: 8px; padding: 4px; gap: 4px;
+[data-testid="stFileUploaderDropzone"] * { color: #303941; }
+[data-testid="stButton"] button,
+[data-testid="stFileUploaderDropzone"] button,
+[data-testid="stCameraInput"] button {
+    background: #ffffff; border: 1px solid #cbd2d8;
+    color: #303941; border-radius: 6px; box-shadow: none;
 }
-[data-testid="stRadioGroup"] > div { flex: 1; }
-label[data-testid="stRadioOption"] {
-    display: flex; justify-content: center; align-items: center;
-    text-align: center; height: 100%;
-    padding: 8px 6px; border-radius: 6px;
-    color: #4a5a66; font-size: 14px; cursor: pointer;
+[data-testid="stButton"] button:hover,
+[data-testid="stFileUploaderDropzone"] button:hover,
+[data-testid="stCameraInput"] button:hover {
+    border-color: #657787; color: #303941; background: #f8f9fa;
 }
-label[data-testid="stRadioOption"] > div > div:not([data-testid="stMarkdownContainer"]) {
-    display: none;
+.preview-frame {
+    width: 100%; height: clamp(230px, 39vw, 440px);
+    background: #ffffff; border: 1px solid #d6dbe0; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; box-sizing: border-box;
 }
-label[data-testid="stRadioOption"] p { margin: 0; }
-label[data-testid="stRadioOption"][data-selected="true"] {
-    background: #fff; color: #24404f; font-weight: 600;
-    box-shadow: 0 1px 3px rgba(0,0,0,.12);
+.preview-frame img {
+    width: 100%; height: 100%; object-fit: contain; display: block;
 }
-[data-testid="stButton"] > button {
-    border: 1.5px solid #b3c2cc; color: #33566e; background: #fff;
-    border-radius: 8px; font-weight: 550; padding: 10px 8px;
+.preview-empty {
+    text-align: center; color: #59636d; padding: 1.5rem;
+    font-size: 0.95rem; line-height: 1.6;
 }
-[data-testid="stButton"] > button:hover {
-    border-color: #33566e; color: #33566e;
+.preview-empty strong { color: #303941; font-weight: 600; }
+[data-testid="stDivider"] hr { border-color: #d6dbe0; }
+@media (max-width: 600px) {
+    .block-container, [data-testid="stMainBlockContainer"] {
+        padding: 1.7rem 1rem 1.5rem;
+    }
+    [data-testid="stMarkdownContainer"] h1 { font-size: 1.5rem; }
 }
-.result { animation: fadeUp .45s ease both; }
-@keyframes fadeUp {
-    from { opacity: 0; transform: translateY(10px); }
-    to { opacity: 1; transform: none; }
-}
-.result img {
-    width: 100%; border-radius: 8px; border: 1px solid #e0e6ea;
-    display: block;
-}
-.found { margin: 14px 0 4px; font-size: 15px; font-weight: 600; color: #24404f; }
-.det-row {
-    display: flex; align-items: center; gap: 10px;
-    font-size: 14px; margin: 8px 0;
-}
-.det-row .cls { width: 110px; color: #333; }
-.bar {
-    flex: 1; height: 8px; background: #e9eef1;
-    border-radius: 99px; overflow: hidden;
-}
-.bar i {
-    display: block; height: 100%; background: #33566e;
-    border-radius: 99px; animation: grow .8s ease both;
-}
-@keyframes grow { from { width: 0; } to { width: var(--w); } }
-.det-row .pct { width: 48px; text-align: right; }
-.note { font-size: 13.5px; color: #666; }
-.app-footer {
-    text-align: center; font-size: 13px; color: #888; padding-top: 6px;
-}
-.app-footer a { color: #33566e; }
-@media (max-width: 560px) { .app-header h1 { font-size: 22px; } }
 </style>
 """
-
-st.set_page_config(page_title="Real-time Object Detector", layout="centered")
-st.markdown(CSS, unsafe_allow_html=True)
-st.markdown(
-    """
-    <div class="app-header"><div class="inner">
-      <h1>Real-time Object Detector</h1>
-      <p>Upload a photo or take one with your camera — the model
-      draws a box around everything it finds.</p>
-      <div class="badges">
-        <span class="badge">YOLOv8</span>
-        <span class="badge">80 everyday things</span>
-        <span class="badge">+ my own pothole model</span>
-      </div>
-    </div></div>
-    """,
-    unsafe_allow_html=True,
-)
 
 
 @st.cache_resource
 def get_model(name):
-    """Load a YOLO model once and keep it for every visitor."""
+    """Keep the original model loader and reuse its weights across reruns."""
     return load_model(name)
 
 
+@st.cache_resource
+def get_inference_lock():
+    # The shared model helper caches YOLO instances across visitors.
+    # Serialize load + prediction so two sessions do not use them at once.
+    return Lock()
+
+
+def clear_prediction(state):
+    """Remove the previous success or error; never retain old detections."""
+    for key in ("active_input_key", "prediction", "prediction_error"):
+        state.pop(key, None)
+
+
+def invalidate_prediction():
+    clear_prediction(st.session_state)
+
+
+def change_source():
+    state = st.session_state
+    clear_prediction(state)
+    # A new widget key prevents an upload/snapshot from a former source
+    # from reappearing when the visitor switches back.
+    state.input_generation += 1
+    if state.photo_source == SAMPLE:
+        state.model_choice = DISPLAY_LABELS[SAMPLE_MODELS[state.sample_file]]
+
+
 def pick_sample(filename, model_name):
-    data = (BASE / "samples" / filename).read_bytes()
-    st.session_state.img_bytes = data
-    st.session_state.img_key = hashlib.md5(data).hexdigest()
-    st.session_state.model_choice = DISPLAY_LABELS[model_name]
+    state = st.session_state
+    clear_prediction(state)
+    state.input_generation += 1
+    state.sample_file = filename
+    state.photo_source = SAMPLE
+    state.model_choice = DISPLAY_LABELS[model_name]
 
 
-with st.container(border=True):
-    choice = st.radio(
-        "Model", list(DISPLAY_LABELS.values()), key="model_choice")
-    model_name = LABEL_TO_NAME[choice]
+def make_input_key(source, filename, data, model_name, generation):
+    if data is None:
+        return None
+    return (source, filename, hashlib.sha256(data).hexdigest(),
+            model_name, generation)
 
-    source = st.radio(
-        "Photo from", ["Upload a photo", "Take a photo with camera"],
-        horizontal=True, key="photo_source",
-    )
-    # switching source clears the old photo so a stale result
-    # from the previous source never stays on screen
-    if st.session_state.get("last_source") != source:
-        if "last_source" in st.session_state:
-            for k in ("img_bytes", "img_key", "detections", "det_key",
-                      "det_error", "last_upload_key", "image"):
-                st.session_state.pop(k, None)
-        st.session_state.last_source = source
-    if source == "Take a photo with camera":
-        uploaded = st.camera_input("Camera")
-    else:
-        uploaded = st.file_uploader(
-            "Photo", type=["jpg", "jpeg", "png"],
-            help="The result appears automatically — no button to press.")
 
-    conf = st.slider(
-        "Confidence — drag it, boxes update live",
-        min_value=0.1, max_value=0.9, value=0.25, step=0.05,
-    )
+def sync_input(state, key):
+    # Only the current input/model pair may own a cached result.
+    if key is None or state.get("active_input_key") != key:
+        clear_prediction(state)
+        state["active_input_key"] = key
 
-    cols = st.columns(len(SAMPLES))
-    for col, (label, filename, sample_model) in zip(cols, SAMPLES):
-        col.button(label, use_container_width=True,
-                   on_click=pick_sample, args=(filename, sample_model))
 
-# a fresh upload or camera snapshot becomes the current photo
-if uploaded is not None:
-    data = uploaded.getvalue()
-    key = hashlib.md5(data).hexdigest()
-    if key != st.session_state.get("last_upload_key"):
-        st.session_state.last_upload_key = key
-        st.session_state.img_bytes = data
-        st.session_state.img_key = key
+def decode_image(data):
+    # Phone photos may have an EXIF rotation. Apply it before YOLO sees
+    # the image so the preview and pixel coordinates use the same space.
+    with Image.open(io.BytesIO(data)) as original:
+        return ImageOps.exif_transpose(original).convert("RGB")
 
-img_bytes = st.session_state.get("img_bytes")
-if img_bytes:
-    # run the model once per photo+model, at a low threshold; the
-    # slider then only filters these detections
-    det_key = (st.session_state.img_key, model_name)
-    if st.session_state.get("det_key") != det_key:
-        image = Image.open(io.BytesIO(img_bytes)).convert("RGB")
-        st.session_state.image = image
-        if model_name == "pothole" and not MODELS["pothole"][0].exists():
-            st.session_state.detections = None
-            st.session_state.det_error = (
-                "The pothole model file (model/pothole.pt) is missing, "
-                "so this model cannot run. The general model should "
-                "still work.")
-        else:
-            with st.spinner("Looking at the photo..."):
-                try:
-                    get_model(model_name)
-                    st.session_state.detections = detect_image(
-                        image, conf=0.1, model_name=model_name)
-                    st.session_state.det_error = None
-                except Exception:
-                    # keep the real error in the server log
-                    traceback.print_exc()
-                    st.session_state.detections = None
-                    st.session_state.det_error = (
-                        "Something went wrong loading the model. "
-                        "Try again in a moment.")
-        st.session_state.det_key = det_key
 
-    with st.container(border=True):
-        st.markdown("**Result**")
-        if st.session_state.get("det_error"):
-            st.write(st.session_state.det_error)
-        else:
-            shown = [d for d in st.session_state.detections
-                     if d["confidence"] >= conf]
-            shown.sort(key=lambda d: d["confidence"], reverse=True)
-            annotated = annotate_image(st.session_state.image, shown)
-            if annotated.width > 1000:
-                annotated = annotated.resize(
-                    (1000, round(annotated.height * 1000 / annotated.width)))
-            buf = io.BytesIO()
-            annotated.save(buf, "JPEG", quality=85)
-            img64 = base64.b64encode(buf.getvalue()).decode()
-            if shown:
-                found = (f"Found {len(shown)} "
-                         f"object{'s' if len(shown) > 1 else ''}")
-            else:
-                found = "Nothing found at this confidence"
-            rows = "".join(
-                f'<div class="det-row"><span class="cls">{d["label"]}</span>'
-                f'<span class="bar"><i style="--w:{d["confidence"] * 100:.0f}%">'
-                f'</i></span><span class="pct">{d["confidence"]:.0%}</span></div>'
-                for d in shown)
-            st.markdown(
-                f'<div class="result">'
-                f'<img src="data:image/jpeg;base64,{img64}">'
-                f'<p class="found">{found}</p>{rows}</div>',
-                unsafe_allow_html=True,
-            )
+def record_error(state, key, message, image=None, retry=False):
+    state.pop("prediction", None)
+    state["prediction_error"] = {
+        "key": key, "message": message, "image": image, "retry": retry,
+    }
 
-with st.container(border=True):
-    st.markdown(
-        '<p class="note">Honest note: the camera option takes one '
-        'photo at a time, it is not live video. The continuous live '
-        'webcam version runs in the Flask app on my own computer '
-        '(python app/main.py, then the /live page) — a hosted demo '
-        'cannot use your camera the same way. The first prediction '
-        'can also take a while, because that is when the model '
-        'loads.</p>',
+
+def resolve_prediction(state, key, data, model_name, on_start):
+    """Return only a successful result for the current image and model.
+
+    Errors are kept separately so a slider rerun does not hammer a failing
+    model. Retry clears the error and runs inference again.
+    """
+    sync_input(state, key)
+    if key is None:
+        return None
+    cached = state.get("prediction")
+    if cached is not None and cached["key"] == key:
+        return cached
+    error = state.get("prediction_error")
+    if error is not None and error["key"] == key:
+        return None
+
+    try:
+        image = decode_image(data)
+    except Exception:
+        # Detailed exception goes to the server log, not the page.
+        traceback.print_exc()
+        record_error(state, key, "This image could not be opened. "
+                     "Please choose a valid JPG, JPEG or PNG image.")
+        return None
+
+    on_start(image)
+    if model_name == "pothole" and not MODELS["pothole"][0].exists():
+        record_error(state, key, "The pothole model file (model/pothole.pt) "
+                     "is missing. Restore it or switch to the general model.",
+                     image=image, retry=True)
+        return None
+
+    try:
+        with get_inference_lock():
+            get_model(model_name)
+            detections = detect_image(image, conf=INFERENCE_FLOOR,
+                                      model_name=model_name)
+    except Exception:
+        traceback.print_exc()
+        record_error(state, key, "Detection could not be completed. "
+                     "Please try again or choose another model/image.",
+                     image=image, retry=True)
+        return None
+
+    # A result key is saved only after inference succeeds. An empty list
+    # of detections is a valid success, not an inference error.
+    result = {"key": key, "image": image, "detections": detections}
+    state["prediction"] = result
+    state.pop("prediction_error", None)
+    return result
+
+
+def filter_detections(detections, confidence):
+    return sorted((d for d in detections if d["confidence"] >= confidence),
+                  key=lambda d: d["confidence"], reverse=True)
+
+
+def detection_rows(detections):
+    return [
+        {"Class": d["label"], "Confidence": f'{d["confidence"]:.1%}',
+         "x1": d["box"][0], "y1": d["box"][1],
+         "x2": d["box"][2], "y2": d["box"][3]}
+        for d in detections
+    ]
+
+
+def show_empty_preview(slot):
+    slot.markdown(
+        '<div class="preview-frame"><div class="preview-empty">'
+        '<strong>No image selected</strong><br>'
+        'Upload a photo, take a snapshot or try a sample below.'
+        '</div></div>',
         unsafe_allow_html=True,
     )
 
-st.markdown(
-    '<div class="app-footer">Built by MD. Arafat Jamil · '
-    '<a href="https://github.com/ArafatJamil254/realtime-object-detector">'
-    'Source code on GitHub</a></div>',
-    unsafe_allow_html=True,
-)
+
+def show_image(slot, image):
+    # Resize only a display copy; inference and box coordinates stay at
+    # the original (EXIF-corrected) image size.
+    preview = image.copy()
+    preview.thumbnail((1200, 900))
+    buf = io.BytesIO()
+    preview.save(buf, "JPEG", quality=85)
+    encoded = base64.b64encode(buf.getvalue()).decode("ascii")
+    slot.markdown(
+        '<div class="preview-frame">'
+        f'<img src="data:image/jpeg;base64,{encoded}" '
+        'alt="Current image preview"></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def main():
+    st.set_page_config(page_title="Real-time Object Detector", layout="wide")
+    st.markdown(CSS, unsafe_allow_html=True)
+    state = st.session_state
+    state.setdefault("input_generation", 0)
+    state.setdefault("sample_file", SAMPLES[0][1])
+    state.setdefault("photo_source", UPLOAD)
+    state.setdefault("model_choice", DISPLAY_LABELS["general"])
+
+    st.title("Real-time Object Detector")
+    st.caption("Detect everyday objects or potholes in a photo.")
+
+    # Reserve the top of the page for the result, then read controls below.
+    # Overwrite old content before any potentially slow model operation.
+    preview = st.empty()
+    status = st.empty()
+    show_empty_preview(preview)
+    status.empty()
+
+    st.subheader("Detection settings")
+    choice = st.radio("Model", list(DISPLAY_LABELS.values()), horizontal=True,
+                      key="model_choice", on_change=invalidate_prediction)
+    model_name = LABEL_TO_NAME[choice]
+    st.caption(MODEL_NOTES[model_name])
+
+    source = st.radio("Input source", [UPLOAD, CAMERA, SAMPLE], horizontal=True,
+                      key="photo_source", on_change=change_source)
+    data = None
+    filename = None
+    source_error = None
+    if source == UPLOAD:
+        uploaded = st.file_uploader(
+            "Upload image", type=["jpg", "jpeg", "png"],
+            key=f"upload_{state.input_generation}",
+            on_change=invalidate_prediction,
+            help="Detection starts automatically after you choose an image.",
+        )
+        if uploaded is not None:
+            data, filename = uploaded.getvalue(), uploaded.name
+    elif source == CAMERA:
+        captured = st.camera_input(
+            "Take a photo", key=f"camera_{state.input_generation}",
+            on_change=invalidate_prediction,
+        )
+        if captured is not None:
+            data, filename = captured.getvalue(), captured.name
+    else:
+        filename = state.sample_file
+        st.caption(f"Selected sample: {filename}")
+        try:
+            data = (BASE / "samples" / filename).read_bytes()
+        except OSError:
+            traceback.print_exc()
+            source_error = "This sample photo is unavailable. Try another sample or upload an image."
+
+    confidence = st.slider(
+        "Confidence threshold", min_value=INFERENCE_FLOOR, max_value=0.90,
+        value=DEFAULT_CONFIDENCE, step=0.05, key="confidence",
+        help="Filters existing detections without running the model again. "
+             "Higher confidence can also hide correct detections.",
+    )
+    st.caption("Try a sample image")
+    for col, (label, sample_file, sample_model) in zip(st.columns(3), SAMPLES):
+        col.button(label, use_container_width=True, on_click=pick_sample,
+                   args=(sample_file, sample_model))
+
+    st.divider()
+    st.subheader("Detections")
+    details = st.empty()
+    # Explicitly clear the former table before loading/running another model.
+    details.empty()
+
+    key = make_input_key(source, filename, data, model_name,
+                         state.input_generation)
+    sync_input(state, key)
+
+    def on_start(image):
+        # A raw preview is clearly labelled while the new result is pending.
+        show_image(preview, image)
+        status.caption("Running detection on the current image...")
+        details.caption("Waiting for the current prediction.")
+
+    if source_error:
+        status.error(source_error)
+        details.caption("No prediction available.")
+    elif data is None:
+        status.caption("Choose an image to begin. Detection is automatic.")
+        details.caption("No detections to show yet.")
+    else:
+        result = resolve_prediction(state, key, data, model_name, on_start)
+        if result is None:
+            error = state.get("prediction_error")
+            if error is not None:
+                if error["image"] is not None:
+                    show_image(preview, error["image"])
+                with status.container():
+                    st.error(error["message"])
+                    if error["retry"]:
+                        st.caption("Unannotated input shown. No prediction available.")
+                        st.button("Retry detection", on_click=invalidate_prediction)
+            details.caption("No prediction available.")
+        else:
+            # No model call here. Slider changes redraw only the filtered boxes.
+            shown = filter_detections(result["detections"], confidence)
+            annotated = annotate_image(result["image"], shown)
+            show_image(preview, annotated)
+            status.caption(
+                f"{DISPLAY_LABELS[model_name]} | {filename} | "
+                f"{len(shown)} detection(s) at confidence {confidence:.2f}"
+            )
+            with details.container():
+                if shown:
+                    st.dataframe(detection_rows(shown), hide_index=True,
+                                 use_container_width=True)
+                    st.caption("Box coordinates are pixels in the original, "
+                               "orientation-corrected image: (x1, y1) top-left, "
+                               "(x2, y2) bottom-right.")
+                else:
+                    st.info("No objects found at this confidence. "
+                            "Try lowering the threshold or using a clearer image.")
+
+    st.divider()
+    st.caption("The camera option takes one photo at a time, not live video. "
+               "The separate Flask app supports repeated webcam frames "
+               "(run python app/main.py, then open /live). The first prediction "
+               "may take longer because the model has to load. "
+               "Detections may be wrong or incomplete.")
+    st.caption("Built by MD. Arafat Jamil · "
+               "[Source code on GitHub](https://github.com/ArafatJamil254/realtime-object-detector)")
+
+
+if __name__ == "__main__":
+    main()
